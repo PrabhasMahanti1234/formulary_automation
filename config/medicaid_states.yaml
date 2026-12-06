@@ -1,0 +1,265 @@
+# State Medicaid PDL / formulary registry.
+#
+# Adding a state is pure YAML: append an entry under `states`. No code change.
+#
+# Entry contract (consumed by formularyone.sources.medicaid.MedicaidSource):
+#   state         2-letter USPS code                                  (required)
+#   program       human name of the pharmacy program                  (required)
+#   program_code  short stable token used in the plan key             (required)
+#   pdl_scope     statewide | ffs | mco                               (required)
+#   payer_name    the entity that publishes the list                  (required)
+#   plan_name     display name for the generated Plan                 (optional)
+#   mco_id        set only when pdl_scope == mco                      (optional)
+#   format        list of the file formats actually published         (required)
+#   sources       list of typed source descriptors                    (required)
+#   notes         free text, surfaced in Plan.attrs                   (optional)
+#
+# Source descriptor types:
+#   static  {type, name, url, role, format}
+#             a literal URL that does not move.
+#   dated   {type, name, url_template, cadence, lookback, role, format}
+#             tokens: {YYYYMMDD} {MMDDYYYY} {YYYY} {MM} {DD} {YY} {MMDD}
+#             cadence: daily | weekly | monthly | quarterly | semiannual | annual
+#             probed newest-first over `lookback` periods; first hit wins.
+#   page    {type, name, url, role, max_links, min_score}
+#             an index page whose links are scored for PDL/formulary intent.
+#
+#   role: pdl | formulary | index | supplemental  (informational; drives title text)
+#
+# SEMANTICS WARNING: on a PDL, "preferred" != "covered". Non-preferred drugs are
+# normally still covered, with prior authorization. Model `preferred` separately
+# from coverage; see medicaid.interpret_pdl_status().
+
+version: 1
+
+defaults:
+  lookback: 8
+  page_max_links: 6
+  min_link_score: 0.35
+  format: [pdf]
+
+states:
+  # -------------------------------------------------------------------------
+  - state: NY
+    program: NYRx (Medicaid Pharmacy Program)
+    program_code: NYRX
+    pdl_scope: statewide
+    payer_name: New York State Department of Health
+    plan_name: New York Medicaid NYRx Pharmacy Benefit
+    format: [csv, pdf, zip]
+    sources:
+      - type: page
+        name: emedny_formulary_file_index
+        url: https://www.emedny.org/info/formfile.aspx
+        role: index
+        max_links: 8
+      - type: dated
+        name: emedny_reimbursable_drugs_csv
+        url_template: https://docs.emedny.org/ReimbursableDrugs/MedReimbDrugsFormulary.csv?{MMDDYYYY}
+        cadence: daily
+        lookback: 14
+        role: formulary
+        format: csv
+      - type: static
+        name: emedny_reimbursable_drugs_pdf
+        url: https://docs.emedny.org/ReimbursableDrugs/MedReimbDrugsFormulary.pdf
+        role: formulary
+        format: pdf
+      - type: static
+        name: emedny_ehr_formulary_load
+        url: https://docs.emedny.org/ReimbursableDrugs/EHR_Formulary_Load.zip
+        role: supplemental
+        format: zip
+      - type: static
+        name: nyrx_statewide_pdl
+        url: https://newyork.fhsc.com/downloads/providers/nyrx_pdp_pdl.pdf
+        role: pdl
+        format: pdf
+    notes: >-
+      eMedNY URLs take an optional ?MMDDYYYY cache-buster. The NYRx transition
+      carved the pharmacy benefit out of managed care, so the statewide PDL binds
+      both FFS and MMC members.
+
+  # -------------------------------------------------------------------------
+  - state: CA
+    program: Medi-Cal Rx
+    program_code: MEDICALRX
+    pdl_scope: statewide
+    payer_name: California Department of Health Care Services
+    plan_name: Medi-Cal Rx Pharmacy Benefit
+    format: [xlsx, pdf]
+    sources:
+      - type: page
+        name: medicalrx_cdl_index
+        url: https://medi-calrx.dhcs.ca.gov/home/cdl/
+        role: index
+        max_links: 8
+      - type: static
+        name: medicalrx_approved_ndc_list
+        url: https://medi-calrx.dhcs.ca.gov/cms/medicalrx/static-assets/documents/provider/forms-and-information/cdl/Medi-Cal_Rx_Approved_NDC_List.xlsx
+        role: formulary
+        format: xlsx
+      - type: static
+        name: medicalrx_contract_drugs_list
+        url: https://medi-calrx.dhcs.ca.gov/cms/medicalrx/static-assets/documents/provider/forms-and-information/cdl/Medi-Cal_Rx_Contract_Drugs_List_FINAL.pdf
+        role: pdl
+        format: pdf
+    notes: >-
+      The pharmacy benefit is statewide FFS under Medi-Cal Rx, so one list covers
+      managed care members too. The XLSX Approved NDC List is the machine-readable
+      spine; the Contract Drugs List PDF carries the coverage restrictions.
+
+  # -------------------------------------------------------------------------
+  - state: OH
+    program: Unified Preferred Drug List
+    program_code: UPDL
+    pdl_scope: statewide
+    payer_name: Ohio Department of Medicaid
+    plan_name: Ohio Medicaid Unified PDL
+    format: [pdf]
+    sources:
+      - type: dated
+        name: ohio_updl_pdf
+        url_template: https://dam.assets.ohio.gov/image/upload/medicaid.ohio.gov/PHM/unified-pdl/{YYYYMMDD}_UPDL_FINAL.pdf
+        cadence: quarterly
+        lookback: 6
+        role: pdl
+        format: pdf
+    notes: >-
+      Ohio publishes a single date-stamped Unified PDL (YYYYMMDD_UPDL_FINAL.pdf)
+      binding the single pharmacy benefit manager and every managed care plan.
+
+  # -------------------------------------------------------------------------
+  - state: MI
+    program: Medicaid Health Plan Common Formulary
+    program_code: COMMON_FORMULARY
+    pdl_scope: mco
+    payer_name: Michigan Department of Health and Human Services
+    plan_name: Michigan Medicaid Health Plan Common Formulary
+    format: [pdf]
+    sources:
+      - type: static
+        name: mi_common_formulary
+        url: https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/State-of-Michigan-Medicaid-Managed-Care-Common-Formulary.pdf
+        role: formulary
+        format: pdf
+    notes: >-
+      The Common Formulary binds the managed care plans only. Michigan runs a
+      SEPARATE FFS PDL - do not treat this document as statewide.
+
+  # -------------------------------------------------------------------------
+  - state: TX
+    program: Texas Medicaid Vendor Drug Program
+    program_code: VDP
+    pdl_scope: statewide
+    payer_name: Texas Health and Human Services Commission
+    plan_name: Texas Medicaid Vendor Drug Program Formulary
+    format: [pdf, xlsx]
+    sources:
+      - type: page
+        name: txvendordrug_formulary_index
+        url: https://www.txvendordrug.com/formulary
+        role: index
+        max_links: 8
+      - type: page
+        name: txvendordrug_preferred_drugs
+        url: https://www.txvendordrug.com/formulary/preferred-drugs
+        role: pdl
+        max_links: 8
+    notes: >-
+      The formulary (what is covered) and the PDL (what is preferred) are separate
+      artifacts. The PDL is republished each January and July.
+
+  # -------------------------------------------------------------------------
+  - state: MS
+    program: Mississippi Medicaid Universal PDL
+    program_code: UPDL
+    pdl_scope: statewide
+    payer_name: Mississippi Division of Medicaid
+    plan_name: Mississippi Medicaid Universal PDL
+    format: [pdf]
+    sources:
+      - type: page
+        name: ms_pdl_index
+        url: https://medicaid.ms.gov/preferred-drug-list/
+        role: pdl
+        max_links: 8
+    notes: >-
+      Mississippi frequently posts a future-dated PDL alongside the current one;
+      pick by effective date, not by page order.
+
+  # -------------------------------------------------------------------------
+  - state: PA
+    program: Pennsylvania Statewide PDL
+    program_code: STATEWIDE_PDL
+    pdl_scope: statewide
+    payer_name: Pennsylvania Department of Human Services
+    plan_name: Pennsylvania Medicaid Statewide PDL
+    format: [pdf]
+    sources:
+      - type: page
+        name: papdl_home
+        url: https://www.papdl.com/
+        role: pdl
+        max_links: 8
+    notes: The statewide PDL binds both FFS and the HealthChoices managed care plans.
+
+  # -------------------------------------------------------------------------
+  - state: MN
+    program: Minnesota Health Care Programs PDL
+    program_code: MHCP_PDL
+    pdl_scope: statewide
+    payer_name: Minnesota Department of Human Services
+    plan_name: Minnesota Health Care Programs PDL
+    format: [pdf]
+    sources:
+      - type: dated
+        name: mn_pdl_pdf
+        url_template: https://mn.gov/dhs/assets/preferred-drug-list-{YYYY}-{MM}-{DD}_tcm1053-745337.pdf
+        cadence: monthly
+        lookback: 12
+        role: pdl
+        format: pdf
+      - type: static
+        name: mn_pdl_pdf_pinned
+        url: https://mn.gov/dhs/assets/preferred-drug-list-2026-05-01_tcm1053-745337.pdf
+        role: pdl
+        format: pdf
+    notes: >-
+      The tcm ID in the filename is stable across revisions; only the date moves,
+      so a dated probe plus a pinned fallback covers it.
+
+  # -------------------------------------------------------------------------
+  - state: IA
+    program: Iowa Medicaid PDL
+    program_code: IA_PDL
+    pdl_scope: statewide
+    payer_name: Iowa Department of Health and Human Services
+    plan_name: Iowa Medicaid Preferred Drug List
+    format: [pdf]
+    sources:
+      - type: page
+        name: iowa_pdl_index
+        url: https://www.iowamedicaidpdl.com/pa-pdl/preferred-drug-lists.html
+        role: pdl
+        max_links: 8
+    notes: One statewide PDL applies to FFS and to the managed care organizations.
+
+  # -------------------------------------------------------------------------
+  - state: MD
+    program: HealthChoice Managed Care (UnitedHealthcare Community Plan)
+    program_code: HEALTHCHOICE
+    pdl_scope: mco
+    mco_id: UHC_MD
+    payer_name: UnitedHealthcare Community Plan of Maryland
+    plan_name: UnitedHealthcare Community Plan MD Preferred Drug List
+    format: [pdf]
+    sources:
+      - type: static
+        name: uhc_md_pdl
+        url: https://www.uhcprovider.com/content/dam/provider/docs/public/commplan/md/pharmacy/MD-Preferred-Drug-List.pdf
+        role: pdl
+        format: pdf
+    notes: >-
+      Worked example of an MCO-specific PDL. Where a state does not run a single
+      statewide list, one entry per MCO is required and pdl_scope must be `mco`.

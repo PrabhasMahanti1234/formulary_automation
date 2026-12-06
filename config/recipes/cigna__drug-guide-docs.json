@@ -1,0 +1,11 @@
+{
+  "payer_id": "cigna",
+  "goal": "drug_guide_docs",
+  "start_url": "https://cigna.com/formulary",
+  "steps": [],
+  "created_at": "2026-09-04T07:22:43+00:00",
+  "last_success": "2026-09-04T07:22:43+00:00",
+  "success_count": 1,
+  "failure_count": 0,
+  "notes": "recorded by exploration from https://cigna.com/formulary"
+}

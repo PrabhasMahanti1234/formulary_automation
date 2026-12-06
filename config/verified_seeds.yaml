@@ -1,0 +1,340 @@
+# Live-verified seed replacements, 2026-09-10.
+#
+# Every URL below was fetched live in this session and confirmed to load.
+# `landing` = server-rendered page whose HTML actually contains document links.
+# `docs`    = direct document URLs confirmed to render as a tiered drug list.
+# `dead`    = the old payers.yaml seed, confirmed 404 / soft-404 / redirect.
+#
+# Provenance note: verification ran through WebFetch, the only channel in this
+# environment with outbound network. The repo's own httpx client could not be
+# used to confirm, so anything here is "the document exists and is public",
+# not "the crawler's own fetcher can retrieve it".
+
+cigna:
+  dead:
+    - https://www.cigna.com/medicare/shop-plans/part-d/drug-list      # robots.txt disallow
+    - https://www.cignamedicare.com/part-d/drug-list                  # 404
+    - https://www.cigna.com/individuals-families/member-resources/prescription-drug-list  # 404
+  landing:
+    - https://www.healthspring.com/medicare/member-resources/drug-list-formulary
+    - https://www.cigna.com/health-care-providers/pharmacy/formulary-drug-lists
+  docs:
+    - https://www.healthspring.com/static/docs/medicare/plans/2026/formulary-mapd.pdf
+    - https://www.cigna.com/static/www-cigna-com/docs/ifp/performance-4tier-spec.pdf
+  extra_hosts: [www.healthspring.com]
+  note: >
+    Part D business moved to the HealthSpring brand (operated by Health Care
+    Service Corporation); cigna.com no longer hosts Part D formularies at all,
+    and /medicare/ is robots-disallowed. cigna.com retains commercial/IFP only.
+
+highmark:
+  dead:
+    - https://www.highmark.com/medicare/prescription-drug-coverage
+    - https://www.highmark.com/pharmacy-affairs/formularies
+  landing:
+    - https://providers.highmark.com/policies-and-programs/formulary.html
+    - https://providers.highmark.com/policies-and-programs/formulary/medicare-formulary.html
+  docs:
+    - https://fm.formularynavigator.com/FBO/77/2026_Highmark_Wholecare_Medicare_Formulary_PDF.pdf
+  extra_hosts: [providers.highmark.com, fm.formularynavigator.com]
+  note: >
+    Main commercial + Medicare Advantage formularies are Formulary Navigator
+    search apps (client.formularynavigator.com/Search.aspx?siteCode=...), not
+    documents, and some sit behind Availity auth. Only the Wholecare /
+    Health Options duals lines publish open PDFs (FBO bucket 77).
+
+independenthealth:
+  dead:
+    - https://www.independenthealth.com/medicare/prescription-drug-coverage
+    - https://www.independenthealth.com/pharmacy/formulary
+  landing:
+    - https://www.independenthealth.com/individuals-and-families/medicare/prescription-coverage/formularies-and-pharmacies
+    - https://www.independenthealth.com/individuals-and-families/tools-forms-and-more/drugs-covered
+  docs:
+    - https://fm.formularynavigator.com/FBO/43/2026MedicareStandard.pdf
+    - https://fm.formularynavigator.com/FBO/43/2026DrugFormulary1.pdf
+  extra_hosts: [fm.formularynavigator.com]
+  note: >
+    Cleanest of the set. Documents follow a {year}{PlanName}.pdf convention in
+    a single stable FBO bucket (43), so year rollover is a string swap.
+
+mvp:
+  dead:
+    - https://www.mvphealthcare.com/pharmacy/formularies/
+    - https://www.mvphealthcare.com/medicare/prescription-drug-coverage/
+  landing:
+    - https://www.mvphealthcare.com/plans/medicare/prescription-drug-coverage/covered-drugs-formulary
+  docs:
+    - https://www.mvphealthcare.com/-/media/project/mvp/healthcare/documents/formularies/2026/medicare/mvp-health-care-medicare-comprehensive-formulary-db.pdf
+  note: >
+    Sitecore site; links normally carry ?rev=<guid>&hash=<hash> cache busters.
+    The clean URL resolves and serves the correct document, so those query
+    params can be stripped. Real paths insert /plans/ - that alone killed both
+    old seeds.
+
+molina:
+  dead:
+    - https://www.molinahealthcare.com/members/common/medicare/drug-formulary.aspx
+    - https://www.molinahealthcare.com/members/common/pharmacy.aspx
+  landing:
+    # Each of these six was fetched individually and returned real formulary
+    # content. FL and NY were extrapolated from the same pattern and both
+    # soft-404 ("Oops! The web page address you are looking for may have
+    # moved"), consistent with Molina having no 2026 Medicare product there,
+    # so they are deliberately absent.
+    - https://www.molinahealthcare.com/members/il/mem/medicare/drug/drug.aspx
+    - https://www.molinahealthcare.com/members/mi/mem/medicare/drug/drug.aspx
+    - https://www.molinahealthcare.com/members/tx/mem/medicare/drug/drug.aspx
+    - https://www.molinahealthcare.com/members/ca/mem/medicare/drug/drug.aspx
+    - https://www.molinahealthcare.com/members/wa/mem/medicare/drug/drug.aspx
+    - https://www.molinahealthcare.com/members/oh/mem/medicare/drug/drug.aspx
+  note: >
+    NOT BOT-WALLED. The old BLOCKED verdict was wrong: both seeds return a
+    genuine rendered Molina 404 page. Molina retired the /common/ namespace
+    for Medicare drug pages in favour of a state-scoped
+    /members/{ST}/mem/medicare/drug/drug.aspx shape.
+    CRITICAL: Molina formulary document URLs have NO .pdf extension - any
+    extension filter drops every one of them. They also contain literal
+    spaces needing %20 and a -/media/ (or ~/media/) segment.
+
+emblem:
+  dead:
+    - https://www.emblemhealth.com/plans/medicare/prescription-drugs
+    - https://www.emblemhealth.com/pharmacy/formulary
+    - https://www.connecticare.com/medicare/pharmacy
+  landing:
+    - https://www.emblemhealth.com/resources/pharmacy/medicare-drugs-covered
+    - https://www.emblemhealth.com/resources/pharmacy/drugs-covered
+  docs:
+    - https://www.emblemhealth.com/content/dam/emblemhealth/pdfs/plans/medicare/plan-documents/2026/formularies/medicare-formulary-2026-emblemhealth.pdf
+    - https://www.emblemhealth.com/content/dam/emblemhealth/pdfs/plans/medicare/plan-documents/2026/formularies/medicare-pdp-formulary-2026-emblemhealth.pdf
+  note: >
+    NOT BOT-WALLED. Same story as Molina - the old BLOCKED verdict was a
+    stale-URL 404. Correct namespace is /resources/pharmacy/..., and the
+    documents are clean AEM /content/dam/ PDFs. Easiest payer in the set.
+
+devoted:
+  dead:
+    - https://www.devoted.com/prescriptions/
+  landing:
+    - https://www.devoted.com/prescription-drugs/
+    - https://www.devoted.com/plan-documents/
+  docs: []
+  link_exclude:
+    - part-b
+    - pa-list-part-b
+    - st-list-part-b
+  note: >
+    The comprehensive Part D formulary is ZIP-code gated behind JavaScript
+    (/find-plan-documents injects links after a ZIP is entered), so there is
+    no publicly linked comprehensive PDF to seed. This is exactly why the
+    earlier run latched onto /2026-pa-list-part-b-drugs/ - a Part B
+    clinician-administered PA list with ZERO Part D drugs. Excluding part-b
+    URLs is the real fix; the document itself needs the browser agent.
+    Namespace for the real files is assets.devoted.com/formulary/2026/.
+
+oscar:
+  dead:
+    - https://www.hioscar.com/drug-list
+    - https://www.hioscar.com/plans/pharmacy
+  landing:
+    - https://www.hioscar.com/prescriptions
+    - https://www.hioscar.com/clinical-guidelines/pharmacy
+  docs: []
+  drop_lobs: [medicare_advantage, medicare_pdp]
+  note: >
+    Oscar has exited Medicare Advantage - there is no Oscar Part D formulary
+    to find, so expecting one is the bug. Commercial/ACA formularies live on
+    Contentful (assets.ctfassets.net, space plyq12u1bv8a) behind opaque
+    hashed asset ids that no hioscar.com page appears to link, and the
+    filenames rotate. Needs the Contentful Delivery API or a JS crawl.
+
+alignment:
+  dead:
+    - https://www.alignmenthealthplan.com/medicare-advantage-plans/pharmacy-services
+    - https://www.alignmenthealthplan.com/plan-documents
+  landing:
+    - https://www.alignmenthealthplan.com/find-care/find-a-drug
+    - https://www.alignmenthealthplan.com/members/member-forms-resources
+  docs: []
+  states: [AZ, CA, NC, NV, TX]
+  note: >
+    SOFT-404 HAZARD: alignmenthealthplan.com returns HTTP 200 with full site
+    chrome for missing pages, so both dead seeds pass a status-code-only
+    liveness check. Body text must be matched ("The page you requested was
+    not found"). Formulary is off-loaded to Prime Therapeutics (myprime.com,
+    a JS app) and to accordions whose contents are not in the delivered HTML.
+    6 tiers including a "Select Care" tier 6 - do not hardcode 5.
+    Beware the name collision: fm.formularynavigator.com/FBO/249/
+    CMS_PART_D_2026_Align_Formulary.pdf is Providence Health Assurance's
+    "Align" plan, NOT Alignment Healthcare. Sanford also brands an "Align".
+
+bright:
+  dead:
+    - https://brighthealthplan.com/pharmacy          # 302 -> neuehealth.com
+    - https://brighthealthplan.com/member-resources  # 200, but zombie content
+  defunct: true
+  defunct_since: '2024-12-31'
+  defunct_evidence: https://www.neuehealth.com/bhc/brighthealthcare
+  note: >
+    OUT OF BUSINESS. Bright HealthCare shut down all health-plan operations
+    effective 2024-12-31 and sells nothing in any state in 2026. The
+    /member-resources seed is the worst kind of false positive: HTTP 200
+    serving cheerful new-member onboarding copy for a company that no longer
+    exists. Should stop being counted as a discovery failure.
+
+wellpoint:
+  dead:
+    - https://www.wellpoint.com/medicare/prescription-drugs
+  landing:
+    - https://www.wellpoint.com/pharmacy
+    - https://www.wellpoint.com/pharmacy/drug-list-formulary
+    - https://www.wellpoint.com/md/pharmacy/drug-list-formulary
+    - https://www.wellpoint.com/tx/pharmacy/drug-list-formulary
+    - https://www.wellpoint.com/fl/pharmacy/drug-list-formulary
+    - https://www.wellpoint.com/wa/pharmacy/drug-list-formulary
+  docs:
+    # Note FL's filename carries a trailing underscore
+    # (2026_Select_4_Tier_FL_IND_.pdf), so this pattern is not safe to
+    # extrapolate across states -- take the hrefs off the state pages.
+    - https://fm.formularynavigator.com/FBO/143/2026_Select_4_Tier_MD_IND.pdf
+  states: [AZ, IA, NJ, SC, TN, TX, WA, WV]
+  extra_hosts: [fm.formularynavigator.com, file.wellpoint.com]
+  note: >
+    Two different footprints, and conflating them is a real bug: the Medicare
+    footprint is AZ/IA/NJ/SC/TN/TX/WA/WV (8 states, rendered on
+    /medicare), while the drug-list pages only offer FL/MD/TX/WA (the ACA and
+    Medicaid markets). Only TX and WA overlap. `states` above is the Medicare
+    footprint, since that is what service-area filtering is for.
+    No public Wellpoint Part D PDF was found; Medicare routes to an agent or
+    the shop.wellpoint.com plan picker.
+
+clover:
+  dead:
+    - https://www.cloverhealth.com/en/members/prescription-drugs
+  landing:
+    - https://www.cloverhealth.com/members/formulary
+    - https://www.cloverhealth.com/en/members/plan-documents
+  docs:
+    - https://cdn.cloverhealth.com/filer_cloudrun_public/filer_public/0d/b0/0db02509-9794-40ae-aa17-854e592fd564/114878_eng_25mx108b_2026_formulary_non-nj_v2.pdf
+  states: [GA, NJ, PA, SC, TX]
+  extra_hosts: [cdn.cloverhealth.com]
+  drop_browser_priority: true
+  note: >
+    Best-behaved of the browser_priority group: /members/formulary is
+    genuinely server-rendered with real hrefs, so this payer may not need the
+    browser agent at all. Two formularies - NJ vs everyone else. The on-site
+    /filer/file/<timestamp>/<id>/ links are opaque and will churn; the
+    cdn.cloverhealth.com URL is the durable one. Contract H5141.
+
+scan:
+  dead:
+    - https://www.scanhealthplan.com/medicare-plans/prescription-drug-coverage  # 403
+    - https://www.scanhealthplan.com/members/pharmacy                           # 403
+  landing:
+    - https://www.scanhealthplan.com/en/scan-members/scan-resources/formulary-and-part-d-information
+    - https://www.scanhealthplan.com/en/scan-members/member-benefit-materials-and-information/formulary-documents
+  docs: []
+  states: [AZ, CA, NM, NV, TX, WA]
+  note: >
+    GENUINELY BLOCKED - the only true bot wall found in this sweep. Every
+    scanhealthplan.com path returns 403, including ones that demonstrably
+    exist. Separately, both old seeds had the wrong shape anyway: real paths
+    carry an /en/scan-members/ prefix. Service area is six states, not
+    "largely California".
+
+unitedhealthcare:
+  dead:
+    - https://www.uhc.com/medicare/member-resources/drug-lists-pharmacy.html
+    - https://www.aarpmedicareplans.com/health-plans/prescription-drug-coverage.html
+    - https://www.uhc.com/individuals-families/member-resources/pharmacy-benefits
+    - https://www.uhcmedicaresolutions.com/health-plans/part-d-prescription-drug-plans.html
+  landing:
+    - https://www.uhc.com/member-resources/pharmacy-benefits/prescription-drug-lists
+    - https://www.uhcprovider.com/en/resource-library/drug-lists-pharmacy.html
+  docs:
+    - https://www.uhc.com/medicare/alphadog/PDEX26PD0348627_001
+    - https://www.uhcprovider.com/content/dam/provider/docs/public/resources/pharmacy/commercial-pdl-jan-2026.pdf
+  extra_hosts: [www.uhcprovider.com, retiree.uhc.com]
+  note: >
+    The entire .com estate was re-platformed; every legacy /medicare/ path and
+    all of uhcmedicaresolutions.com is gone. Part D formularies sit behind an
+    opaque document service at /medicare/alphadog/<DOCID> (and
+    /communityplan/alphadog/<DOCID> for D-SNP) and have NO .pdf extension -
+    content-type sniffing is mandatory. Doc ids are not derivable; they must
+    be harvested by crawling the landing page.
+    Formulary API exists (DaVinci PDEX US Drug Formulary via
+    flex.optum.com) but requires per-member OAuth2 with IAL2 identity
+    proofing - useless for bulk formulary work. Not worth an adapter.
+
+centene:
+  dead:
+    - https://www.wellcare.com/en/Medicare/Pharmacy/Find-A-Drug
+    - https://www.wellcare.com/en/Corporate/Pharmacy
+    - https://www.ambetterhealth.com/resources/pharmacy-resources.html   # soft-404, HTTP 200
+  landing:
+    - https://www.wellcare.com/en/pdp-member/2026-classic-formulary
+    - https://www.wellcare.com/en/new-york/members/prescription-drug-plans-2026/wellcare-value-script/pharmacy/drug-list-formulary
+  docs:
+    - https://fm.formularynavigator.com/FBO/67/2_6T_Enhanced_PDP_Comp_Form_26195.pdf
+  extra_hosts: [fm.formularynavigator.com]
+  note: >
+    URL shape is fully enumerable server-side with no JS:
+    /en/<state>/members/<product>-<year>/<plan>/pharmacy/drug-list-formulary.
+    Corporate-level pharmacy pages no longer exist - everything is state and
+    plan scoped. Documents live in FBO bucket 67.
+    Centene publishes NO formulary API (only Patient Access + Provider
+    Directory), so an adapter is not an option here.
+    ambetterhealth.com soft-404s with HTTP 200 - another body-match case.
+
+elevance:
+  dead:
+    - https://www.anthem.com/medicare/prescription-drugs/
+  landing:
+    - https://www.anthem.com/pharmacy-information/
+    - https://www.anthem.com/pharmacy-information/drug-list-formulary
+    - https://www.anthem.com/va/pharmacy-information/drug-list-formulary
+  docs:
+    - https://fm.formularynavigator.com/FBO/143/2026_Select_4_Tier_VA_IND.pdf
+  extra_hosts: [fm.formularynavigator.com, file.anthem.com]
+  note: >
+    The one surviving seed in the whole national group is
+    anthem.com/pharmacy-information/. State goes in the path (/va/, /ca/) and
+    those pages are server-rendered with ~25 direct PDF hrefs, so they are
+    enumerable. Commercial state pages do NOT carry Medicare formularies -
+    Medicare is under /medicare/medicare-part-d-plans and
+    /<st>/pharmacy-information/drug-list-formulary/group-medicare.
+    Best API candidate of any payer examined: Elevance's TotalView formulary
+    API uses OAuth2 CLIENT CREDENTIALS (not member IAL2), covers Medicare/
+    Medicaid/CHIP, and follows the DaVinci US Drug Formulary IG. It returned
+    403 unauthenticated, so it needs registration at anthem.com/developers -
+    that is the single highest-value adapter to pursue.
+
+kaiser:
+  dead:
+    - https://healthy.kaiserpermanente.org/medicare/prescriptions
+  landing:
+    # All eight fetched individually and confirmed server-rendered with no
+    # unresolved Angular placeholders. Note the two region slugs that are NOT
+    # what you would guess: "mid-atlantic" and "northwest" both return 410
+    # GONE; the real slugs are the geographic spellings below.
+    - https://healthy.kaiserpermanente.org/northern-california/health-wellness/drug-formulary
+    - https://healthy.kaiserpermanente.org/southern-california/health-wellness/drug-formulary
+    - https://healthy.kaiserpermanente.org/washington/health-wellness/drug-formulary
+    - https://healthy.kaiserpermanente.org/colorado/health-wellness/drug-formulary
+    - https://healthy.kaiserpermanente.org/georgia/health-wellness/drug-formulary
+    - https://healthy.kaiserpermanente.org/hawaii/health-wellness/drug-formulary
+    - https://healthy.kaiserpermanente.org/maryland-virginia-washington-dc/health-wellness/drug-formulary
+    - https://healthy.kaiserpermanente.org/oregon-washington/health-wellness/drug-formulary
+  docs:
+    - https://healthy.kaiserpermanente.org/content/dam/kporg/final/documents/formularies/medicare/2026/comprehensive-formulary.pdf
+  drop_browser_priority: true
+  note: >
+    The JS gate is solved by a region segment, not by a browser: the bare
+    /health-wellness/drug-formulary seed serves unresolved Angular
+    placeholders ("{{aocRegion}}"), while /<region>/health-wellness/... is
+    fully server-rendered. Regions: northern-california, southern-california,
+    washington, northwest, colorado, georgia, hawaii, mid-atlantic.
+    Better still, the /content/dam/kporg/final/documents/formularies/ tree is
+    a clean static path needing no JS at all.
+    Do NOT seed .../drug-formulary/medicare-2026 - it is a redirect loop.

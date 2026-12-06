@@ -1,0 +1,159 @@
+{
+  "payers": {
+    "aetna": {
+      "failures": {
+        "https://www.aetnamedicare.com/en/prescription-drugs/formulary-drug-list.html": 3
+      },
+      "seeds": [],
+      "updated_at": "2026-09-14T09:33:58+00:00"
+    },
+    "anthem_ca": {
+      "failures": {
+        "https://www.anthem.com/ca/medicare/prescription-drugs": 2
+      },
+      "seeds": [],
+      "updated_at": "2026-09-14T09:38:29+00:00"
+    },
+    "bcbsnc": {
+      "failures": {
+        "https://www.bluecrossnc.com/members/pharmacy-benefits/drug-search": 1
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:08:27+00:00"
+    },
+    "cdphp": {
+      "failures": {},
+      "seeds": [
+        "https://www.cdphp.com/members/rx-corner/formulary-updates",
+        "https://www.cdphp.com/providers/formulary/medicare-prescription-drug-plans",
+        "https://www.cdphp.com/medicare/drug-coverage/rx",
+        "https://www.cdphp.com/medicare/drug-coverage",
+        "https://www.cdphp.com/medicare/get-help/forms"
+      ],
+      "updated_at": "2026-09-09T09:50:55+00:00"
+    },
+    "centene": {
+      "failures": {
+        "https://www.healthnet.com/content/healthnet/en_us/members/medicare/pharmacy.html": 3,
+        "https://www.wellcare.com/en/corporate/pharmacy": 3,
+        "https://www.wellcare.com/en/medicare/pharmacy/find-a-drug": 3
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:00:12+00:00"
+    },
+    "clover": {
+      "failures": {
+        "https://www.cloverhealth.com/en/members/prescription-drugs": 3
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:14:28+00:00"
+    },
+    "elevance": {
+      "failures": {
+        "https://www.anthem.com/medicare/prescription-drugs": 2,
+        "https://www.wellpoint.com/medicare/prescription-drugs": 2
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:23:34+00:00"
+    },
+    "emblem": {
+      "failures": {
+        "https://www.emblemhealth.com/pharmacy/formulary": 3,
+        "https://www.emblemhealth.com/plans/medicare/prescription-drugs": 3
+      },
+      "seeds": [
+        "https://www.emblemhealth.com/resources/medicare/pharmacy/formularies-rx-cost-calc"
+      ],
+      "updated_at": "2026-09-10T11:02:42+00:00"
+    },
+    "harvardpilgrim": {
+      "failures": {
+        "https://www.harvardpilgrim.org/medicare/stride-medicare-advantage": 1,
+        "https://www.harvardpilgrim.org/public/pharmacy-program": 1
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:12:19+00:00"
+    },
+    "hcsc": {
+      "failures": {
+        "https://www.bcbsil.com/medicare/part-d/prescription-drugs": 1,
+        "https://www.bcbsmt.com/medicare/part-d/prescription-drugs": 1,
+        "https://www.bcbsnm.com/medicare/part-d/prescription-drugs": 1,
+        "https://www.bcbsok.com/medicare/part-d/prescription-drugs": 1,
+        "https://www.bcbstx.com/medicare/part-d/prescription-drugs": 1
+      },
+      "seeds": [],
+      "updated_at": "2026-09-14T09:37:04+00:00"
+    },
+    "johnshopkins": {
+      "failures": {
+        "https://www.hopkinsmedicare.com/pharmacy": 1
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:24:53+00:00"
+    },
+    "kaiser": {
+      "failures": {
+        "https://healthy.kaiserpermanente.org/medicare/prescriptions": 1
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:01:25+00:00"
+    },
+    "mvp": {
+      "failures": {
+        "https://www.mvphealthcare.com/medicare/prescription-drug-coverage": 1
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:12:06+00:00"
+    },
+    "oscar": {
+      "failures": {
+        "https://www.hioscar.com/drug-list": 2,
+        "https://www.hioscar.com/plans/pharmacy": 2
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T09:48:03+00:00"
+    },
+    "priorityhealth": {
+      "failures": {
+        "https://www.priorityhealth.com/medicare/prescription-drugs": 2,
+        "https://www.priorityhealth.com/member/pharmacy/approved-drug-list": 2
+      },
+      "seeds": [],
+      "updated_at": "2026-09-14T09:36:29+00:00"
+    },
+    "providence": {
+      "failures": {
+        "https://pacificsource.com/pharmacy": 2
+      },
+      "seeds": [],
+      "updated_at": "2026-09-14T09:38:03+00:00"
+    },
+    "scan": {
+      "failures": {
+        "https://www.scanhealthplan.com/medicare-plans/prescription-drug-coverage": 2,
+        "https://www.scanhealthplan.com/members/pharmacy": 2
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:15:07+00:00"
+    },
+    "unitedhealthcare": {
+      "failures": {
+        "https://www.aarpmedicareplans.com/health-plans/prescription-drug-coverage.html": 3,
+        "https://www.uhc.com/individuals-families/member-resources/pharmacy-benefits": 3,
+        "https://www.uhc.com/medicare/member-resources/drug-lists-pharmacy.html": 3,
+        "https://www.uhcmedicaresolutions.com/health-plans/part-d-prescription-drug-plans.html": 2
+      },
+      "seeds": [],
+      "updated_at": "2026-09-10T11:03:58+00:00"
+    },
+    "wellpoint": {
+      "failures": {
+        "https://www.wellpoint.com/medicare/prescription-drugs": 1
+      },
+      "seeds": [],
+      "updated_at": "2026-09-09T10:22:21+00:00"
+    }
+  },
+  "version": 1
+}

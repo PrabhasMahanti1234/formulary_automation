@@ -1,0 +1,11 @@
+{
+  "payer_id": "healthpartners",
+  "goal": "drug_guide_docs",
+  "start_url": "https://www.healthpartners.com/insurance/medicare/part-d-prescription-drug-coverage/formulary/",
+  "steps": [],
+  "created_at": "2026-09-04T07:32:51+00:00",
+  "last_success": "2026-09-04T07:32:51+00:00",
+  "success_count": 1,
+  "failure_count": 0,
+  "notes": "recorded by exploration from https://www.healthpartners.com/insurance/medicare/part-d-prescription-drug-coverage/formulary/"
+}

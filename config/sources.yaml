@@ -1,0 +1,156 @@
+# Structured (government) source registry.
+#
+# `fallback_urls` are used only when the machine-readable index (data.gov CKAN)
+# cannot be reached. They are pinned, known-good release URLs; the UUID path
+# segment on data.cms.gov is unpredictable, so these cannot be templated.
+cms_part_d:
+  # DEAD as of 2026-09-10, kept only so the first tier degrades quietly:
+  # package_show, package_search and site_read all return 404 under
+  # catalog.data.gov/api/3/action/. (Control test the same day: an unrelated
+  # JSON endpoint fetched fine, so this is the API, not the client.)
+  ckan_endpoint: "https://catalog.data.gov/api/3/action/package_show"
+  ckan_slugs:
+    monthly: "monthly-prescription-drug-plan-formulary-and-pharmacy-network-information"
+    quarterly: "quarterly-prescription-drug-plan-formulary-pharmacy-network-and-pricing-information"
+  # The dataset landing pages DO still work, and list every release with its
+  # real data.cms.gov URL. This is now the tier that actually finds releases;
+  # without it discovery silently falls through to the hand-pinned URLs below
+  # and starts ingesting a superseded formulary the moment they go stale.
+  dataset_pages:
+    monthly: "https://catalog.data.gov/dataset/monthly-prescription-drug-plan-formulary-and-pharmacy-network-information"
+    quarterly: "https://catalog.data.gov/dataset/quarterly-prescription-drug-plan-formulary-pharmacy-network-and-pricing-information"
+  fallback_urls:
+    - url: "https://data.cms.gov/sites/default/files/2026-08/d8c9b393-66f0-4973-a748-f66742fe0fd2/2026_20260819.zip"
+      kind: monthly
+    - url: "https://data.cms.gov/sites/default/files/2026-07/64c8d9e1-f350-45e5-88d8-5a2acce2b2d4/SPUF_2026_20260701.zip"
+      kind: quarterly
+
+cms_landscape:
+  # {year} = 4-digit contract year, {yyyymm} = posting month of the refresh.
+  url_template: "https://www.cms.gov/files/zip/cy{year}-landscape-{yyyymm}.zip"
+  fallback_urls:
+    - url: "https://www.cms.gov/files/zip/cy2026-landscape-202608.zip"
+      contract_year: 2026
+
+# ---------------------------------------------------------------------------
+# ACA / QHP marketplace (45 CFR 156.122(d) machine-readable formulary regime).
+# Keys under `marketplace` are STABLE - formularyone.sources.marketplace reads them.
+# Every entry carries auth / cadence / coverage.
+# ---------------------------------------------------------------------------
+marketplace:
+  plan_year_default: 2026
+
+  # Master index of every issuer's index.json URL.
+  # auth: none | cadence: annual (corrected in-year) | coverage: FFM + SBE-FP only.
+  machine_readable_url_puf:
+    url: "https://download.cms.gov/marketplace-puf/2026/machine-readable-url-puf.zip"
+    url_template: "https://download.cms.gov/marketplace-puf/{year}/machine-readable-url-puf.zip"
+    format: "zip[csv]"
+    columns: ["State", "Issuer ID", "Issuer Name", "URL Submitted", "Tech POC Email"]
+    # "Issuer Name" is populated only in the 2016 vintage; join on the 5-digit HIOS Issuer ID.
+
+  # Cheapest source of real payer-published formulary URLs in the whole platform.
+  # auth: none | cadence: annual + in-year corrections | coverage: FFM + SBE-FP QHP/SADP.
+  plan_attributes_puf:
+    url: "https://download.cms.gov/marketplace-puf/2026/plan-attributes-puf.zip"
+    url_template: "https://download.cms.gov/marketplace-puf/{year}/plan-attributes-puf.zip"
+    format: "zip[csv]"
+    join_key: "StandardComponentId"   # 14-char; equals drugs.json plan_id
+    columns:
+      - "StandardComponentId"
+      - "PlanId"                      # 17-char CSR variant id
+      - "IssuerId"
+      - "PlanMarketingName"
+      - "ServiceAreaId"
+      - "MetalLevel"
+      - "StateCode"
+      - "FormularyId"
+      - "FormularyURL"                # payer-published link; optional, often blank
+
+  # ServiceAreaId -> state + county FIPS (or statewide flag). Feeds GeoScope.
+  # auth: none | cadence: annual | coverage: same issuer universe as the other PUFs.
+  service_area_puf:
+    url: "https://download.cms.gov/marketplace-puf/2026/service-area-puf.zip"
+    url_template: "https://download.cms.gov/marketplace-puf/{year}/service-area-puf.zip"
+    format: "zip[csv]"
+    columns: ["ServiceAreaId", "ServiceAreaName", "StateCode", "County", "CoverEntireState", "IssuerId"]
+    # `County` holds a 5-digit county FIPS, NOT an SSA county code.
+
+  # Per-issuer machine-readable endpoints; hosts are discovered from the MR-PUF.
+  # auth: none by regulation (no login) | cadence: issuer-defined | coverage: per issuer.
+  issuer_index_json:
+    url_template: "{index_url}"
+    format: "json"
+    schema: {provider_urls: [], formulary_urls: [], plan_urls: []}
+  issuer_drugs_json:
+    url_template: "{formulary_url}"
+    format: "json"
+    # Frequently multi-GB and served without content-length: parse incrementally.
+  issuer_plans_json:
+    url_template: "{plan_url}"
+    format: "json"
+
+  known_gaps:
+    - "State-based exchange (SBE) states are absent from the marketplace PUFs entirely."
+    - "FormularyURL is optional and blank for a large share of plan-attribute rows."
+    - "~46% of issuers emit at least one MRF error; ~26% of error volume is missing formulary content."
+    - "HTML-served-as-JSON, invalid UTF-8 and truncated bodies are routine; report, never crash."
+
+# ---------------------------------------------------------------------------
+# Medicaid. There is NO national aggregation of coverage status; the per-state
+# registry is the only path. data.medicaid.gov gives utilization/product
+# reference data, not coverage.
+# ---------------------------------------------------------------------------
+medicaid:
+  state_registry: "config/medicaid_states.yaml"
+
+  # auth: none | cadence: quarterly | coverage: all states - utilization, NOT coverage.
+  state_drug_utilization:
+    url: "https://data.medicaid.gov/dataset?tags=State%20Drug%20Utilization%20Data"
+    portal: "https://data.medicaid.gov"
+    format: "csv"
+
+  # auth: none | cadence: quarterly | coverage: all MDR labelers - NDC product reference.
+  mdr_drug_products:
+    url: "https://data.medicaid.gov/dataset?tags=Drug%20Products%20in%20the%20Medicaid%20Drug%20Rebate%20Program"
+    portal: "https://data.medicaid.gov"
+    format: "csv"
+
+  known_gaps:
+    - "No national aggregation of Medicaid coverage status exists."
+    - "'Preferred' != 'covered': non-preferred drugs are usually covered with prior authorization."
+    - "Most states publish PDLs as PDF only; a minority publish CSV/XLSX."
+
+# ---------------------------------------------------------------------------
+# Drug terminology.
+# ---------------------------------------------------------------------------
+rxnorm:
+  # auth: none | cadence: monthly (first Monday) | coverage: US prescribable concepts.
+  prescribable_release:
+    url: "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_06012026.zip"
+    url_template: "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_{mmddyyyy}.zip"
+    format: "zip[rrf]"
+  # auth: none | cadence: live | coverage: same. NLM rate-limits to ~20 rps.
+  rxnav_api:
+    url: "https://rxnav.nlm.nih.gov/REST"
+    format: "json"
+
+# ---------------------------------------------------------------------------
+# Geography crosswalks.
+# ---------------------------------------------------------------------------
+geo:
+  # auth: none | cadence: annual | coverage: all US counties + territories.
+  # SSA<->FIPS: the join that silently corrupts Medicare county work when done wrong.
+  ssa_fips_crosswalk:
+    url: "https://data.nber.org/ssa-fips-state-county-crosswalk/2026/ssa_fips_state_county_2026.csv"
+    url_template: "https://data.nber.org/ssa-fips-state-county-crosswalk/{year}/ssa_fips_state_county_{year}.csv"
+    format: "csv"
+    local_path: "data/geo/ssa_fips.csv"
+
+  # auth: none (files sit behind a landing page, no login) | cadence: quarterly |
+  # coverage: all US ZIPs -> county FIPS with residential ratios.
+  hud_zip_crosswalk:
+    url: "https://www.huduser.gov/portal/datasets/usps_crosswalk.html"
+    format: "html -> xlsx/csv"
+    local_path: "data/geo/zip_county.csv"
+    # The landing page is scraped for the current quarter's ZIP-COUNTY download link.

@@ -1,0 +1,866 @@
+# FormularyOne payer registry.
+#
+# Everything payer-specific lives here -- there is no per-payer Python anywhere
+# in the codebase. A row is a *hint sheet*, not a scraper: seeds tell the
+# generic crawler where to start, link_include/link_exclude prune the frontier,
+# and doc_url_template (when a payer has a predictable naming scheme) lets the
+# resolver skip crawling entirely.
+#
+# Template tokens available to doc_url_template / formulary_id_template:
+#   {contract_id} {plan_id} {segment_id} {contract_plan} {plan_year}
+#   {plan_year_short} {state} {state_lower} {hios_plan_id} {formulary_id}
+#   {payer_id} {plan_slug} {lob}
+# A template referencing a token that is empty for a plan is skipped.
+#
+# lobs: medicare_advantage | medicare_pdp | aca_individual | medicaid |
+#       commercial_group | other
+#
+# states: the payer's service area, as USPS codes. OMIT IT for national
+# payers -- an empty/absent list means "sells everywhere / unknown" and never
+# excludes anything. It exists so a regional payer queried outside its
+# footprint is reported as "does not sell plans in NY" instead of as a
+# discovery failure: at ZIP 10001, 22 of 36 apparent failures were simply
+# regional payers with no New York product. Only set it where you are sure;
+# a too-narrow list wrongly reports a real plan as unavailable.
+
+defaults:
+  link_include: []
+  link_exclude:
+    - "provider[-_ ]?directory"
+    - "evidence[-_ ]of[-_ ]coverage"
+    - "summary[-_ ]of[-_ ]benefits"
+    - "annual[-_ ]notice"
+    - "/careers?/"
+    - "/news(room)?/"
+    - "\\.(jpg|jpeg|png|gif|svg|css|js|zip|mp4|mov|woff2?)(\\?|$)"
+
+payers:
+
+  # ---------------------------------------------------------------- national
+  - payer_id: unitedhealthcare
+    name: UnitedHealthcare
+    parent_org: UnitedHealth Group
+    aliases: [UHC, United Healthcare, AARP Medicare Advantage, AARP MedicareRx, UnitedHealthcare Medicare Solutions, Optum Rx, UHC Community Plan]
+    domains: [uhc.com, uhcmedicaresolutions.com, aarpmedicareplans.com, myaarpmedicare.com, uhcprovider.com, optumrx.com]
+    extra_hosts: [www.uhc.com, member.uhc.com, www.uhcprovider.com, retiree.uhc.com]
+    seeds:
+      - https://www.uhc.com/medicare/alphadog/PDEX26PD0348627_001
+      # removed 2026-09-25 (commercial (employer) PDL, not Medicare): https://www.uhcprovider.com/content/dam/provider/docs/public/resources/pharmacy/commercial-pdl-jan-2026.pdf
+      - https://www.uhc.com/member-resources/pharmacy-benefits/prescription-drug-lists
+      - https://www.uhcprovider.com/en/resource-library/drug-lists-pharmacy.html
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: true
+    lobs: [medicare_advantage, medicare_pdp, aca_individual, medicaid, commercial_group]
+    link_include: ["drug|formulary|pdl|pharmac|medicat"]
+    notes: >-
+      PDFs live under /content/dam/ on uhc.com and aarpmedicareplans.com; the Medicare drug-list finder is a JS plan picker, so browser_agent is often needed for a specific PBP. Crawl usually finds the comprehensive PDF.
+
+
+      Verified live 2026-09-10: The entire .com estate was re-platformed; every legacy /medicare/ path and all of uhcmedicaresolutions.com is gone. Part D formularies sit behind an opaque document service at /medicare/alphadog/<DOCID> (and /communityplan/alphadog/<DOCID> for D-SNP) and have NO .pdf extension - content-type sniffing is mandatory. Doc ids are not derivable; they must be harvested by crawling the landing page. Formulary API exists (DaVinci PDEX US Drug Formulary via flex.optum.com) but requires per-member OAuth2 with IAL2 identity proofing - useless for bulk formulary work. Not worth an adapter.
+
+  - payer_id: humana
+    name: Humana
+    aliases: [Humana Gold Plus, HumanaChoice, Humana Medicare, CarePlus Health Plans]
+    domains: [humana.com, careplushealthplans.com]
+    seeds:
+      # Verified live 2026-09: this is the drug-guide page. Its table is
+      # rendered by JavaScript from Humana's JSON API, so plain crawling sees
+      # no PDFs -- formularyone/adapters/humana.py calls that API directly and
+      # runs before any crawl. The other two paths below now 404.
+      - https://www.humana.com/pharmacy/medicare-drug-list
+      - https://www.humana.com/medicare/
+    lobs: [medicare_advantage, medicare_pdp, medicaid, commercial_group]
+    link_include: ["drug|formulary|pdl|pharmac"]
+    notes: Drug lists under /documents/ and /medicare/ ; year in filename.
+
+  - payer_id: aetna
+    name: Aetna
+    parent_org: CVS Health
+    aliases: [CVS Health, Aetna Medicare, Aetna Better Health, Coventry, SilverScript, Aetna Better Health of, CVS Caremark]
+    domains: [aetna.com, aetnamedicare.com, silverscript.com, aetnabetterhealth.com, caremark.com]
+    seeds:
+      - https://www.aetnamedicare.com/en/prescription-drugs/formulary-drug-list.html
+      - https://www.aetna.com/medicare/prescription-drugs/check-medicare-drug-list.html
+      - https://www.aetna.com/individuals-families/find-a-medication.html
+      - https://www.aetnamedicare.com/en/prescription-drugs.html
+      - https://enrollmedicare.aetna.com/s/shop
+    lobs: [medicare_advantage, medicare_pdp, aca_individual, medicaid, commercial_group]
+    link_include: ["drug|formulary|pdl|pharmac|medicat"]
+    notes: >-
+      SilverScript (PDP, contract S5601) formularies are on aetnamedicare.com.
+      check-medicare-drug-list.html is a four-dropdown dependent cascade
+      (plan type -> state -> county -> plan name), so it needs the browser
+      agent, not the crawler. enrollmedicare.aetna.com/s/shop is a Salesforce
+      Lightning app with no plans in its HTML; the aetna adapter calls its Aura
+      endpoint instead. Individual Medicare formularies are published at
+      https://www.aetna.com/medicare/documents/individual/{plan_year}/formularies/FORM_{plan_year}_{code}_EN.pdf
+      (verified live, e.g. FORM_2026_26010B29zHMO_EN.pdf).
+
+  - payer_id: cigna
+    name: Cigna Healthcare
+    aliases: [Cigna, HealthSpring, Cigna-HealthSpring, Cigna Medicare, Express Scripts, Evernorth]
+    domains: [cigna.com, cignamedicare.com, cignaforhcp.cigna.com, express-scripts.com]
+    seeds:
+      - https://www.healthspring.com/static/docs/medicare/plans/2026/formulary-mapd.pdf
+      # removed 2026-09-25 (ACA individual (IFP) formulary, not Medicare): https://www.cigna.com/static/www-cigna-com/docs/ifp/performance-4tier-spec.pdf
+      - https://www.healthspring.com/medicare/member-resources/drug-list-formulary
+      - https://www.cigna.com/health-care-providers/pharmacy/formulary-drug-lists
+    lobs: [medicare_advantage, medicare_pdp, aca_individual, commercial_group]
+    link_include: ["drug|formulary|pdl|pharmac"]
+    extra_hosts:
+      - www.healthspring.com
+    notes: >-
+      Verified live 2026-09-10: Part D business moved to the HealthSpring brand (operated by Health Care Service Corporation); cigna.com no longer hosts Part D formularies at all, and /medicare/ is robots-disallowed. cigna.com retains commercial/IFP only.
+
+  - payer_id: elevance
+    name: Elevance Health
+    aliases: [Anthem, Anthem Blue Cross, Anthem Blue Cross and Blue Shield, Anthem BCBS, Empire BlueCross, Wellpoint, Amerigroup, Simply Healthcare, HealthSun, Freedom Health, Optimum HealthCare]
+    domains: [anthem.com, elevancehealth.com, wellpoint.com, amerigroup.com, simplyhealthcareplans.com, empireblue.com, healthsun.com]
+    seeds:
+      # removed 2026-09-25 (ACA individual formulary for Virginia, not Medicare): https://fm.formularynavigator.com/FBO/143/2026_Select_4_Tier_VA_IND.pdf
+      - https://www.anthem.com/pharmacy-information/
+      - https://www.anthem.com/pharmacy-information/drug-list-formulary
+      - https://www.anthem.com/va/pharmacy-information/drug-list-formulary
+      - https://www.wellpoint.com/medicare/prescription-drugs
+    lobs: [medicare_advantage, medicare_pdp, aca_individual, medicaid, commercial_group]
+    link_include: ["drug|formulary|pdl|pharmac|medicat"]
+    notes: >-
+      Anthem serves 14 BCBS states from one CMS. Drug lists are usually state-scoped under /ms/pharmacyinformation/ or /medicare/.
+
+
+      Verified live 2026-09-10: The one surviving seed in the whole national group is anthem.com/pharmacy-information/. State goes in the path (/va/, /ca/) and those pages are server-rendered with ~25 direct PDF hrefs, so they are enumerable. Commercial state pages do NOT carry Medicare formularies - Medicare is under /medicare/medicare-part-d-plans and /<st>/pharmacy-information/drug-list-formulary/group-medicare. Best API candidate of any payer examined: Elevance's TotalView formulary API uses OAuth2 CLIENT CREDENTIALS (not member IAL2), covers Medicare/ Medicaid/CHIP, and follows the DaVinci US Drug Formulary IG. It returned 403 unauthenticated, so it needs registration at anthem.com/developers - that is the single highest-value adapter to pursue.
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: true
+
+    extra_hosts:
+      - fm.formularynavigator.com
+      - file.anthem.com
+  - payer_id: centene
+    name: Centene
+    aliases: [WellCare, Ambetter, Health Net, 'Wellcare By Allwell', Allwell, Fidelis Care, Superior HealthPlan, Sunshine Health, Buckeye Health Plan, Peach State Health Plan, Meridian, Trillium, Silver Summit, Wellcare No Premium, Wellcare Value Script]
+    domains: [wellcare.com, ambetterhealth.com, healthnet.com, centene.com, fideliscare.org, wellcarenc.com, allwellmedicare.com]
+    seeds:
+      - https://fm.formularynavigator.com/FBO/67/2_6T_Enhanced_PDP_Comp_Form_26195.pdf
+      - https://www.wellcare.com/en/pdp-member/2026-classic-formulary
+      - https://www.wellcare.com/en/new-york/members/prescription-drug-plans-2026/wellcare-value-script/pharmacy/drug-list-formulary
+      - https://www.healthnet.com/content/healthnet/en_us/members/medicare/pharmacy.html
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: true
+    lobs: [medicare_advantage, medicare_pdp, aca_individual, medicaid]
+    link_include: ["drug|formulary|pdl|pharmac|medicat"]
+    notes: >-
+      Wellcare formularies indexed by CMS formulary id; year in path.
+
+
+      Verified live 2026-09-10: URL shape is fully enumerable server-side with no JS: /en/<state>/members/<product>-<year>/<plan>/pharmacy/drug-list-formulary. Corporate-level pharmacy pages no longer exist - everything is state and plan scoped. Documents live in FBO bucket 67. Centene publishes NO formulary API (only Patient Access + Provider Directory), so an adapter is not an option here. ambetterhealth.com soft-404s with HTTP 200 - another body-match case.
+
+
+    extra_hosts:
+      - fm.formularynavigator.com
+  - payer_id: molina
+    name: Molina Healthcare
+    aliases: [Molina, Molina Medicare, Molina Complete Care, Senior Whole Health]
+    domains: [molinahealthcare.com, molinamarketplace.com]
+    seeds:
+      - https://www.molinahealthcare.com/members/il/mem/medicare/drug/drug.aspx
+      - https://www.molinahealthcare.com/members/mi/mem/medicare/drug/drug.aspx
+      - https://www.molinahealthcare.com/members/tx/mem/medicare/drug/drug.aspx
+      - https://www.molinahealthcare.com/members/ca/mem/medicare/drug/drug.aspx
+      - https://www.molinahealthcare.com/members/wa/mem/medicare/drug/drug.aspx
+      - https://www.molinahealthcare.com/members/oh/mem/medicare/drug/drug.aspx
+    lobs: [medicare_advantage, aca_individual, medicaid]
+    link_include: ["drug|formulary|pdl|pharmac"]
+    notes: >-
+      Verified live 2026-09-10: NOT BOT-WALLED. The old BLOCKED verdict was wrong: both seeds return a genuine rendered Molina 404 page. Molina retired the /common/ namespace for Medicare drug pages in favour of a state-scoped /members/{ST}/mem/medicare/drug/drug.aspx shape. CRITICAL: Molina formulary document URLs have NO .pdf extension - any extension filter drops every one of them. They also contain literal spaces needing %20 and a -/media/ (or ~/media/) segment.
+
+  - payer_id: kaiser
+    name: Kaiser Permanente
+    aliases: [Kaiser, Kaiser Foundation Health Plan, KP, Kaiser Senior Advantage]
+    domains: [kp.org, healthy.kaiserpermanente.org, kaiserpermanente.org]
+    seeds:
+      - https://healthy.kaiserpermanente.org/content/dam/kporg/final/documents/formularies/medicare/2026/comprehensive-formulary.pdf
+      - https://healthy.kaiserpermanente.org/northern-california/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/southern-california/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/washington/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/colorado/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/georgia/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/hawaii/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/maryland-virginia-washington-dc/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/oregon-washington/health-wellness/drug-formulary
+      - https://healthy.kaiserpermanente.org/health-wellness/drug-formulary
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    link_include: ["drug|formulary|pdl|pharmac|medicat"]
+    notes: >-
+      Region-scoped (CA/CO/GA/HI/MD-VA-DC/OR-WA); state token matters.
+
+
+      Verified live 2026-09-10: The JS gate is solved by a region segment, not by a browser: the bare /health-wellness/drug-formulary seed serves unresolved Angular placeholders ("{{aocRegion}}"), while /<region>/health-wellness/... is fully server-rendered. Regions: northern-california, southern-california, washington, northwest, colorado, georgia, hawaii, mid-atlantic. Better still, the /content/dam/kporg/final/documents/formularies/ tree is a clean static path needing no JS at all. Do NOT seed .../drug-formulary/medicare-2026 - it is a redirect loop.
+
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: false
+
+  - payer_id: hcsc
+    name: Health Care Service Corporation
+    aliases: [HCSC, Blue Cross Blue Shield of Illinois, BCBSIL, Blue Cross and Blue Shield of Texas, BCBSTX, Blue Cross Blue Shield of New Mexico, BCBSNM, Blue Cross Blue Shield of Oklahoma, BCBSOK, Blue Cross Blue Shield of Montana, BCBSMT]
+    domains: [hcsc.com, bcbsil.com, bcbstx.com, bcbsnm.com, bcbsok.com, bcbsmt.com]
+    seeds:
+      - https://www.bcbsil.com/medicare/part-d/prescription-drugs
+      - https://www.bcbstx.com/medicare/part-d/prescription-drugs
+      - https://www.bcbsnm.com/medicare/part-d/prescription-drugs
+      - https://www.bcbsok.com/medicare/part-d/prescription-drugs
+      - https://www.bcbsmt.com/medicare/part-d/prescription-drugs
+    lobs: [medicare_advantage, medicare_pdp, aca_individual, medicaid, commercial_group]
+    states: [IL, TX, NM, OK, MT]
+    link_include: ["drug|formulary|pdl|pharmac"]
+    notes: >
+      Five state plans share one HCSC template; the state suffix in the domain
+      selects the plan, so pick the seed matching the plan's state.
+
+  # ------------------------------------------------------------ blues plans
+  - payer_id: highmark
+    name: Highmark
+    aliases: [Highmark Blue Cross Blue Shield, Highmark Blue Shield, Highmark Western New York, Highmark Wholecare, Gateway Health]
+    domains: [highmark.com, highmarkbcbs.com, discoverhighmark.com, highmarkwholecare.com, highmarkbcbswny.com]
+    seeds:
+      - https://fm.formularynavigator.com/FBO/77/2026_Highmark_Wholecare_Medicare_Formulary_PDF.pdf
+      - https://providers.highmark.com/policies-and-programs/formulary.html
+      - https://providers.highmark.com/policies-and-programs/formulary/medicare-formulary.html
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [PA, WV, DE, NY]
+    link_include: ["drug|formulary|pdl|pharmac"]
+    extra_hosts:
+      - providers.highmark.com
+      - fm.formularynavigator.com
+    notes: >-
+      Verified live 2026-09-10: Main commercial + Medicare Advantage formularies are Formulary Navigator search apps (client.formularynavigator.com/Search.aspx?siteCode=...), not documents, and some sit behind Availity auth. Only the Wholecare / Health Options duals lines publish open PDFs (FBO bucket 77).
+
+  - payer_id: blueshieldca
+    name: Blue Shield of California
+    aliases: [Blue Shield of CA, BSC, Blue Shield Promise]
+    domains: [blueshieldca.com, blueshieldcapromise.com]
+    seeds:
+      - https://www.blueshieldca.com/en/home/be-well/pharmacy/medicare-drug-formulary
+      - https://www.blueshieldca.com/en/home/be-well/pharmacy
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [CA]
+    link_include: ["drug|formulary|pdl|pharmac"]
+
+  - payer_id: anthem_ca
+    name: Anthem Blue Cross of California
+    parent_org: Elevance Health
+    aliases: [Anthem Blue Cross CA, Anthem BC California]
+    domains: [anthem.com]
+    seeds:
+      - https://www.anthem.com/ca/medicare/prescription-drugs/
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [CA]
+
+  - payer_id: bcbsm
+    name: Blue Cross Blue Shield of Michigan
+    aliases: [BCBSM, Blue Cross Complete of Michigan, Blue Care Network, BCN]
+    domains: [bcbsm.com, mibluecrosscomplete.com]
+    seeds:
+      - https://www.bcbsm.com/medicare/help/using-plan/prescription-drugs/drug-lists.html
+      - https://www.bcbsm.com/index/health-insurance-help/documents-forms/topics/managing-my-prescriptions.html
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [MI]
+    link_include: ["drug|formulary|pdl|pharmac"]
+
+  - payer_id: floridablue
+    name: Florida Blue
+    aliases: [Blue Cross and Blue Shield of Florida, BCBSFL, Florida Blue Medicare, Truli for Health]
+    domains: [floridablue.com, bcbsfl.com]
+    seeds:
+      - https://www.floridablue.com/members/tools-resources/pharmacy/medication-guide
+      - https://www.floridablue.com/medicare/prescription-drug-coverage
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [FL]
+    link_include: ["drug|formulary|pdl|pharmac|medicat"]
+
+  - payer_id: ibx
+    name: Independence Blue Cross
+    aliases: [IBX, Independence Blue Cross, Keystone 65, AmeriHealth]
+    domains: [ibx.com, amerihealth.com, ibxmedicare.com]
+    seeds:
+      - https://www.ibx.com/resources/for-members/pharmacy/prescription-drug-coverage
+      - https://www.ibx.com/medicare/prescription-drug-coverage
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [PA, NJ, DE]
+
+  - payer_id: premera
+    name: Premera Blue Cross
+    aliases: [Premera, Premera Blue Cross Blue Shield of Alaska, LifeWise]
+    domains: [premera.com, lifewisehealth.com]
+    seeds:
+      - https://www.premera.com/wa/visitor/pharmacy/
+      - https://www.premera.com/medicare/prescription-drug-coverage/
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [WA, AK]
+
+  - payer_id: regence
+    name: Regence
+    aliases: [Regence BlueShield, Regence BlueCross BlueShield, Asuris, BridgeSpan, Regence Medicare]
+    domains: [regence.com, asuris.com, bridgespanhealth.com]
+    seeds:
+      - https://www.regence.com/member/pharmacy/drug-lists
+      - https://www.regence.com/medicare/prescription-drug-coverage
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [OR, WA, ID, UT]
+
+  - payer_id: bluekc
+    name: Blue Cross and Blue Shield of Kansas City
+    aliases: [Blue KC, BlueKC, Blue Medicare Advantage]
+    domains: [bluekc.com, bluemedicareadvantage.com]
+    seeds:
+      - https://www.bluekc.com/medicare/prescription-drug-coverage
+      - https://www.bluekc.com/pharmacy/drug-lists
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [MO, KS]
+
+  - payer_id: bcbsnc
+    name: Blue Cross and Blue Shield of North Carolina
+    aliases: [Blue Cross NC, BCBSNC, Healthy Blue NC]
+    domains: [bluecrossnc.com, healthybluenc.com]
+    seeds:
+      - https://www.bluecrossnc.com/members/pharmacy-benefits/drug-search
+      - https://www.bluecrossnc.com/medicare/prescription-drug-coverage
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [NC]
+
+  - payer_id: bcbsma
+    name: Blue Cross Blue Shield of Massachusetts
+    aliases: [BCBSMA, Blue Cross MA]
+    domains: [bluecrossma.com, bluecrossma.org]
+    seeds:
+      - https://www.bluecrossma.org/myblue/prescription-drugs/medication-lookup
+      - https://www.bluecrossma.org/medicare/prescription-drug-coverage
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [MA]
+
+  # ------------------------------------------------- regional & provider-led
+  - payer_id: healthpartners
+    name: HealthPartners
+    aliases: [Health Partners, HealthPartners Journey, HealthPartners Robin, HealthPartners Freedom, Park Nicollet]
+    domains: [healthpartners.com]
+    extra_hosts: [www.healthpartners.com]
+    seeds:
+      # Verified live 2026-09: the two pages below are server-rendered and link
+      # the Medicare + commercial drug lists. The older
+      # /medicare/prescription-drug-coverage/ path now 404s -- do not restore it.
+      - https://www.healthpartners.com/insurance/medicare/part-d-prescription-drug-coverage/formulary/
+      - https://www.healthpartners.com/insurance/members/pharmacy/drug-formulary/
+      - https://www.healthpartners.com/insurance/medicare/
+    lobs: [medicare_advantage, medicare_pdp, aca_individual, commercial_group]
+    states: [MN, WI]
+    link_include: ["drug|formulary|pdl|pharmac|medicat|shelf"]
+    notes: >
+      Formulary PDFs live under /content/dam/plan/b2c/pharmacy/ and are named
+      like `medicare-{year}-formulary-shelf.pdf`. Contract H4882 (Journey /
+      Robin / Freedom, MN-WI). One "shelf" PDF covers many PBPs, so
+      sibling_document reuse is very effective here.
+    doc_url_templates:
+      - https://www.healthpartners.com/content/dam/plan/b2c/pharmacy/medicare-{plan_year}-formulary-shelf.pdf
+
+  - payer_id: priorityhealth
+    name: Priority Health
+    aliases: [Priority Health Medicare, PriorityMedicare]
+    domains: [priorityhealth.com]
+    seeds:
+      - https://www.priorityhealth.com/medicare/prescription-drugs
+      - https://www.priorityhealth.com/member/pharmacy/approved-drug-list
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [MI]
+
+  - payer_id: geisinger
+    name: Geisinger Health Plan
+    aliases: [Geisinger, Geisinger Gold, GHP]
+    domains: [geisinger.org, thehealthplan.com]
+    seeds:
+      - https://www.geisinger.org/health-plan/medicare/pharmacy
+      - https://www.geisinger.org/health-plan/members/pharmacy/formulary
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [PA]
+
+  - payer_id: upmc
+    name: UPMC Health Plan
+    aliases: [UPMC, UPMC for Life, UPMC for You, Community Care]
+    domains: [upmchealthplan.com, upmc.com]
+    seeds:
+      - https://www.upmchealthplan.com/members/pharmacy/formulary.aspx
+      - https://www.upmchealthplan.com/medicare/pharmacy/
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [PA]
+
+  - payer_id: providence
+    name: Providence Health Plan
+    aliases: [Providence, PacificSource, PacificSource Medicare, Providence Medicare Advantage Plans]
+    domains: [providencehealthplan.com, pacificsource.com]
+    seeds:
+      - https://www.providencehealthplan.com/medicare/plan-materials/drug-coverage
+      - https://medicare.pacificsource.com/Pharmacy
+      - https://pacificsource.com/pharmacy
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [OR, WA]
+
+  - payer_id: emblem
+    name: EmblemHealth
+    aliases: [Emblem, ConnectiCare, GHI, HIP, EmblemHealth VIP]
+    domains: [emblemhealth.com, connecticare.com]
+    seeds:
+      - https://www.emblemhealth.com/content/dam/emblemhealth/pdfs/plans/medicare/plan-documents/2026/formularies/medicare-formulary-2026-emblemhealth.pdf
+      - https://www.emblemhealth.com/content/dam/emblemhealth/pdfs/plans/medicare/plan-documents/2026/formularies/medicare-pdp-formulary-2026-emblemhealth.pdf
+      - https://www.emblemhealth.com/resources/pharmacy/medicare-drugs-covered
+      - https://www.emblemhealth.com/resources/pharmacy/drugs-covered
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [NY]
+    notes: >-
+      Verified live 2026-09-10: NOT BOT-WALLED. Same story as Molina - the old BLOCKED verdict was a stale-URL 404. Correct namespace is /resources/pharmacy/..., and the documents are clean AEM /content/dam/ PDFs. Easiest payer in the set.
+
+  - payer_id: martinspoint
+    name: Martin's Point Health Care
+    aliases: [Martins Point, Martin's Point Generations Advantage]
+    domains: [martinspoint.org]
+    seeds:
+      - https://martinspoint.org/-/media/Files/ga/2026/formularies/prime.ashx
+      - https://martinspoint.org/Generations-Advantage/Current-Members/Member-Resources
+      - https://www.martinspoint.org/medicare/generations-advantage/pharmacy-drug-coverage
+      - https://www.martinspoint.org/medicare/plan-documents
+    lobs: [medicare_advantage]
+    states: [ME, NH]
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked. Note the document has an .ashx extension behind a /-/media/ handler, so it is only recognised as a document at all because of the extension-less document patterns added this round - an extension filter would drop it.
+
+  - payer_id: cdphp
+    name: CDPHP
+    aliases: [Capital District Physicians Health Plan, CDPHP Medicare]
+    domains: [cdphp.com]
+    seeds:
+      - https://www.cdphp.com/members/pharmacy/formulary
+      - https://www.cdphp.com/medicare/prescription-drug-coverage
+      # Verified 2026-09: the actual PDF, found via site_crawl during
+      # validation but only reachable within CDPHP's own crawl budget some of
+      # the time (crawl-order dependent -- see the note in this payer's test
+      # coverage). Listing it as a seed removes that non-determinism; it is a
+      # dated media asset path, so re-verify it lives here each plan year.
+      - https://www.cdphp.com/-/media/files/pharmacy/formulary-3-2026.pdf
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [NY]
+
+  - payer_id: mvp
+    name: MVP Health Care
+    aliases: [MVP, MVP Health Plan, MVP Medicare]
+    domains: [mvphealthcare.com]
+    seeds:
+      - https://www.mvphealthcare.com/-/media/project/mvp/healthcare/documents/formularies/2026/medicare/mvp-health-care-medicare-comprehensive-formulary-db.pdf
+      - https://www.mvphealthcare.com/plans/medicare/prescription-drug-coverage/covered-drugs-formulary
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [NY, VT]
+    notes: >-
+      Verified live 2026-09-10: Sitecore site; links normally carry ?rev=<guid>&hash=<hash> cache busters. The clean URL resolves and serves the correct document, so those query params can be stripped. Real paths insert /plans/ - that alone killed both old seeds.
+
+  - payer_id: point32
+    name: Point32Health
+    aliases: [Tufts Health Plan, Tufts Health Freedom, Harvard Pilgrim, Tufts Medicare Preferred, Point32]
+    domains: [point32health.org, tuftshealthplan.com, harvardpilgrim.org, thpmp.com]
+    seeds:
+      - https://tuftshealthplan.com/medicare/pharmacy/formulary
+      - https://www.harvardpilgrim.org/public/pharmacy-program
+      - https://www.point32health.org/pharmacy/
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [MA, NH, ME, CT, RI]
+    notes: Tufts Medicare Preferred and Harvard Pilgrim merged into Point32Health.
+
+  - payer_id: harvardpilgrim
+    name: Harvard Pilgrim Health Care
+    parent_org: Point32Health
+    aliases: [Harvard Pilgrim, HPHC, StrideSM]
+    domains: [harvardpilgrim.org]
+    seeds:
+      - https://www.harvardpilgrim.org/public/pharmacy-program
+      - https://www.harvardpilgrim.org/medicare/stride-medicare-advantage/
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [MA, NH, ME, CT]
+
+  - payer_id: medica
+    name: Medica
+    aliases: [Medica Health Plans, Medica Prime Solution, Dean Health Plan]
+    domains: [medica.com, deancare.com]
+    seeds:
+      - https://www.medica.com/medicare/tools-and-resources/drug-lists
+      - https://www.medica.com/pharmacy/drug-lists
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [MN, WI, IA, NE, ND, SD]
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked at the site level - medica.com serves fine. The one genuine 403 found anywhere in this audit was a single PDF asset (/-/media/Documents/Medicare/2026/2026-Medicare-Formulary.pdf), and that lone refusal is exactly the kind of incidental response that used to make a whole run report BLOCKED. Its plan-materials page also came back showing 2024 content ("Last Updated: October 2023"), so the current 2026 path is still unconfirmed - re-check this payer specifically. Seeds left unchanged rather than replaced with unverified guesses.
+
+  - payer_id: ucare
+    name: UCare
+    aliases: [UCare Minnesota, UCare Medicare]
+    domains: [ucare.org]
+    seeds:
+      - https://www.ucare.org/members/pharmacy/drug-lists
+      - https://www.ucare.org/plans/medicare-plans
+    lobs: [medicare_advantage, medicaid, aca_individual]
+    states: [MN]
+
+  - payer_id: sanford
+    name: Sanford Health Plan
+    aliases: [Sanford, Sanford Health Plan Medicare]
+    domains: [sanfordhealthplan.com, sanfordhealth.org]
+    seeds:
+      - https://www.sanfordhealthplan.com/medicare/pharmacy
+      - https://www.sanfordhealthplan.com/members/pharmacy/formulary
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [ND, SD, MN, IA]
+
+  - payer_id: networkhealth
+    name: Network Health
+    aliases: [Network Health Plan, Network Health Wisconsin]
+    domains: [networkhealth.com]
+    seeds:
+      - https://networkhealth.com/medicare/pharmacy-information
+      - https://networkhealth.com/medicare/pharmacy-and-prescriptions
+      - https://networkhealth.com/pharmacy/drug-lists
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [WI]
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked, but there is no public comprehensive drug list to find: networkhealth.com/look-up-medications states the 2026 formulary was updated 08/01/2026 and then gates it behind member sign-in. The links on the pharmacy page are Evidence of Coverage PDFs, not formularies. This is an authentication wall, not a bot wall, and it needs the government path rather than a better seed.
+
+  - payer_id: securityhealth
+    name: Security Health Plan
+    aliases: [Security Health, Marshfield Clinic Health System]
+    domains: [securityhealth.org]
+    seeds:
+      - https://www.securityhealth.org/medicare/pharmacy
+      - https://www.securityhealth.org/pharmacy/formulary
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [WI]
+
+  - payer_id: quartz
+    name: Quartz Health Solutions
+    aliases: [Quartz, Quartz Medicare Advantage]
+    domains: [quartzbenefits.com]
+    seeds:
+      - https://quartzbenefits.com/pharmacy/
+      - https://quartzbenefits.com/members/pharmacy/drug-lists
+      - https://quartzbenefits.com/medicare
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [WI, IL, IA]
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked. The formulary is behind an interactive year/plan/state/ county lookup that generates documents per selection, with no static hrefs in the markup. Needs the browser agent or the government path; no seed will reach it.
+
+  # --------------------------------------------------------------- insurtech
+  - payer_id: devoted
+    name: Devoted Health
+    aliases: [Devoted, Devoted Health Plans]
+    domains: [devoted.com]
+    seeds:
+      - https://www.devoted.com/prescription-drugs/
+      - https://www.devoted.com/plan-documents/
+    lobs: [medicare_advantage]
+    notes: >-
+      Plan documents page is a per-state/per-plan document index.
+
+
+      Verified live 2026-09-10: The comprehensive Part D formulary is ZIP-code gated behind JavaScript (/find-plan-documents injects links after a ZIP is entered), so there is no publicly linked comprehensive PDF to seed. This is exactly why the earlier run latched onto /2026-pa-list-part-b-drugs/ - a Part B clinician-administered PA list with ZERO Part D drugs. Excluding part-b URLs is the real fix; the document itself needs the browser agent. Namespace for the real files is assets.devoted.com/formulary/2026/.
+
+
+    link_exclude:
+      - part-b
+      - pa-list-part-b
+      - st-list-part-b
+  - payer_id: clover
+    name: Clover Health
+    aliases: [Clover, Clover Health Plans]
+    domains: [cloverhealth.com]
+    seeds:
+      - https://cdn.cloverhealth.com/filer_cloudrun_public/filer_public/0d/b0/0db02509-9794-40ae-aa17-854e592fd564/114878_eng_25mx108b_2026_formulary_non-nj_v2.pdf
+      - https://www.cloverhealth.com/members/formulary
+      - https://www.cloverhealth.com/en/members/plan-documents
+    lobs: [medicare_advantage]
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: false
+
+    extra_hosts:
+      - cdn.cloverhealth.com
+    states:
+      - GA
+      - NJ
+      - PA
+      - SC
+      - TX
+    notes: >-
+      Verified live 2026-09-10: Best-behaved of the browser_priority group: /members/formulary is genuinely server-rendered with real hrefs, so this payer may not need the browser agent at all. Two formularies - NJ vs everyone else. The on-site /filer/file/<timestamp>/<id>/ links are opaque and will churn; the cdn.cloverhealth.com URL is the durable one. Contract H5141.
+  - payer_id: alignment
+    name: Alignment Healthcare
+    aliases: [Alignment Health Plan, AVA, Alignment Health]
+    domains: [alignmenthealthplan.com, alignmenthealth.com]
+    seeds:
+      - https://www.alignmenthealthplan.com/find-care/find-a-drug
+      - https://www.alignmenthealthplan.com/members/member-forms-resources
+    lobs: [medicare_advantage]
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: true
+
+    states:
+      - AZ
+      - CA
+      - NC
+      - NV
+      - TX
+    notes: >-
+      Verified live 2026-09-10: SOFT-404 HAZARD: alignmenthealthplan.com returns HTTP 200 with full site chrome for missing pages, so both dead seeds pass a status-code-only liveness check. Body text must be matched ("The page you requested was not found"). Formulary is off-loaded to Prime Therapeutics (myprime.com, a JS app) and to accordions whose contents are not in the delivered HTML. 6 tiers including a "Select Care" tier 6 - do not hardcode 5. Beware the name collision: fm.formularynavigator.com/FBO/249/ CMS_PART_D_2026_Align_Formulary.pdf is Providence Health Assurance's "Align" plan, NOT Alignment Healthcare. Sanford also brands an "Align".
+  - payer_id: scan
+    name: SCAN Health Plan
+    aliases: [SCAN, SCAN Group]
+    domains: [scanhealthplan.com]
+    seeds:
+      - https://www.scanhealthplan.com/en/scan-members/scan-resources/formulary-and-part-d-information
+      - https://www.scanhealthplan.com/en/scan-members/member-benefit-materials-and-information/formulary-documents
+    lobs: [medicare_advantage]
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: true
+
+    states:
+      - AZ
+      - CA
+      - NM
+      - NV
+      - TX
+      - WA
+    notes: >-
+      Verified live 2026-09-10: GENUINELY BLOCKED - the only true bot wall found in this sweep. Every scanhealthplan.com path returns 403, including ones that demonstrably exist. Separately, both old seeds had the wrong shape anyway: real paths carry an /en/scan-members/ prefix. Service area is six states, not "largely California".
+  - payer_id: oscar
+    name: Oscar Health
+    aliases: [Oscar, Oscar Insurance Corporation]
+    # Verified live 2026-09-10: Oscar exited Medicare Advantage. The company
+    # still sells ACA individual plans, so it is not defunct -- but there is
+    # no Oscar Part D formulary to find, and crawling for one until the budget
+    # runs out reports a timeout for a product that does not exist.
+    exited_lobs: [medicare]
+    domains: [hioscar.com]
+    seeds:
+      - https://www.hioscar.com/prescriptions
+      - https://www.hioscar.com/clinical-guidelines/pharmacy
+    lobs: [aca_individual, commercial_group]
+    notes: >-
+      Verified live 2026-09-10: Oscar has exited Medicare Advantage - there is no Oscar Part D formulary to find, so expecting one is the bug. Commercial/ACA formularies live on Contentful (assets.ctfassets.net, space plyq12u1bv8a) behind opaque hashed asset ids that no hioscar.com page appears to link, and the filenames rotate. Needs the Contentful Delivery API or a JS crawl.
+
+  - payer_id: bright
+    name: Bright HealthCare
+    aliases: [Bright Health, Bright HealthCare, NeueHealth]
+    domains: [brighthealthplan.com, brighthealthcare.com, neuehealth.com]
+    seeds:
+      - https://brighthealthplan.com/pharmacy
+      - https://brighthealthplan.com/member-resources
+    lobs: [aca_individual, medicare_advantage]
+    notes: >-
+      Exited most markets after 2023; kept for historical plan years.
+
+
+      Verified live 2026-09-10: OUT OF BUSINESS. Bright HealthCare shut down all health-plan operations effective 2024-12-31 and sells nothing in any state in 2026. The /member-resources seed is the worst kind of false positive: HTTP 200 serving cheerful new-member onboarding copy for a company that no longer exists. Should stop being counted as a discovery failure.
+
+
+    defunct: true
+    defunct_since: '2024-12-31'
+    defunct_evidence: https://www.neuehealth.com/bhc/brighthealthcare
+  - payer_id: wellpoint
+    name: Wellpoint
+    parent_org: Elevance Health
+    aliases: [Wellpoint Medicare, Amerigroup rebrand]
+    domains: [wellpoint.com]
+    seeds:
+      # removed 2026-09-25 (ACA individual formulary for Maryland, not Medicare): https://fm.formularynavigator.com/FBO/143/2026_Select_4_Tier_MD_IND.pdf
+      - https://www.wellpoint.com/pharmacy
+      - https://www.wellpoint.com/pharmacy/drug-list-formulary
+      - https://www.wellpoint.com/md/pharmacy/drug-list-formulary
+      - https://www.wellpoint.com/tx/pharmacy/drug-list-formulary
+      - https://www.wellpoint.com/fl/pharmacy/drug-list-formulary
+      - https://www.wellpoint.com/wa/pharmacy/drug-list-formulary
+    lobs: [medicare_advantage, medicaid]
+    extra_hosts:
+      - fm.formularynavigator.com
+      - file.wellpoint.com
+    states:
+      - AZ
+      - IA
+      - NJ
+      - SC
+      - TN
+      - TX
+      - WA
+      - WV
+    notes: >-
+      Verified live 2026-09-10: Two different footprints, and conflating them is a real bug: the Medicare footprint is AZ/IA/NJ/SC/TN/TX/WA/WV (8 states, rendered on /medicare), while the drug-list pages only offer FL/MD/TX/WA (the ACA and Medicaid markets). Only TX and WA overlap. `states` above is the Medicare footprint, since that is what service-area filtering is for. No public Wellpoint Part D PDF was found; Medicare routes to an agent or the shop.wellpoint.com plan picker.
+
+  - payer_id: allwell
+    name: Wellcare By Allwell
+    parent_org: Centene
+    aliases: [Allwell, Wellcare by Allwell, Allwell from Superior HealthPlan, Allwell from Sunshine Health]
+    domains: [allwellmedicare.com, wellcare.com]
+    seeds:
+      - https://www.wellcare.com/en/Medicare/Pharmacy/Find-A-Drug
+      - https://www.allwellmedicare.com/pharmacy.html
+    lobs: [medicare_advantage]
+    # Evidence-based hint (2026-09 validation sweep): this payer's
+    # formulary is essentially unreachable through the static discovery
+    # tiers (sitemap/site_crawl/web_search) -- a heavily JS-gated site
+    # with no public adapter. Succeeded via the browser agent at 600s,
+    # failed with BUDGET_SPENT at 90s. See PayerRecipe.browser_priority.
+    browser_priority: true
+
+  - payer_id: bcbsaz
+    name: Blue Cross Blue Shield of Arizona
+    aliases: [BCBSAZ, AZ Blue, Blue Medicare Advantage Arizona]
+    domains: [azblue.com, bcbsaz.com]
+    seeds:
+      - https://www.azblue.com/medicare/prescription-drug-coverage
+      - https://www.azblue.com/pharmacy/drug-lists
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [AZ]
+
+  - payer_id: capitalbluecross
+    name: Capital Blue Cross
+    aliases: [Capital BlueCross, CapBlue]
+    domains: [capbluecross.com]
+    seeds:
+      - https://www.capbluecross.com/wps/portal/cap/medicare/pharmacy
+      - https://www.capbluecross.com/wps/portal/cap/individual/pharmacy
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [PA]
+
+  - payer_id: excellus
+    name: Excellus BlueCross BlueShield
+    aliases: [Excellus, Univera Healthcare, Lifetime Healthcare]
+    domains: [excellusbcbs.com, univerahealthcare.com]
+    seeds:
+      - https://www.excellusbcbs.com/medicare/prescription-drugs
+      - https://www.excellusbcbs.com/pharmacy/drug-coverage
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [NY]
+
+  - payer_id: bcbsri
+    name: Blue Cross & Blue Shield of Rhode Island
+    aliases: [BCBSRI, Blue Cross RI]
+    domains: [bcbsri.com]
+    seeds:
+      - https://www.bcbsri.com/medicare/prescription-drug-coverage
+      - https://www.bcbsri.com/providers/pharmacy
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [RI]
+
+  - payer_id: selecthealth
+    name: SelectHealth
+    aliases: [Select Health, Intermountain, SelectHealth Medicare]
+    domains: [selecthealth.org, intermountainhealthcare.org]
+    seeds:
+      - https://selecthealth.org/content/dam/selecthealth/Medicare/PDFs/rxflex-medicare-formulary-small-font-2026-co-nv-ut-essential.pdf
+      - https://selecthealth.org/medicare/pharmacy/resources/pharmacy-benefits
+      - https://selecthealth.org/medicare/pharmacy
+      - https://selecthealth.org/pharmacy/drug-lists
+    lobs: [medicare_advantage, aca_individual, medicaid, commercial_group]
+    states: [UT, ID, NV]
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked. The Medicare path above is the right one - the commercial /pharmacy/resources/pharmacy-coverage page carries only RxCore/RxBasic/ RxSelect and no Part D at all. The fetched 2026 Essential formulary names CO, NV and UT in its filename; the configured service area says ID, NV, UT. Worth reconciling against the CMS landscape rather than the filename.
+
+  - payer_id: bannerhealth
+    name: Banner Health Plans
+    aliases: [Banner Medicare Advantage, Banner|Aetna, Banner University Health Plans]
+    domains: [bannerhealth.com, banneruhp.com, bannermedicare.com]
+    seeds:
+      - https://www.bannerhealth.com/services/health-plans/medicare/pharmacy
+      - https://www.bannermedicare.com/pharmacy
+    lobs: [medicare_advantage, medicaid]
+    states: [AZ]
+
+  - payer_id: essence
+    name: Essence Healthcare
+    aliases: [Essence, Lumeris]
+    domains: [essencehealthcare.com]
+    seeds:
+      - https://shared.portals.lumeris.io/2026/EHI/2026-EHI-Formulary6THMO.pdf
+      - https://shared.portals.lumeris.io/2026/EHI/2026-EHI-Formulary5TPPO.pdf
+      - https://www.essencehealthcare.com/other-plan-information/
+      - https://www.essencehealthcare.com/medicare-plans/prescription-drug-coverage/
+      - https://www.essencehealthcare.com/plan-documents/
+    lobs: [medicare_advantage]
+    states: [MO, IL]
+    extra_hosts:
+      - shared.portals.lumeris.io
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked - essencehealthcare.com serves normally. Documents live off-domain on Lumeris's portal host, which is why a same-host crawl found nothing. The two PDFs were harvested from the live page's own HTML, not fetched individually. Avoid /important-plan-documents/ - it is a ZIP-code search interface with no static links.
+
+  - payer_id: viva
+    name: VIVA Health
+    aliases: [VIVA Medicare, Viva Health Alabama]
+    domains: [vivahealth.com]
+    seeds:
+      - https://www.vivahealth.com/files/general/2026-viva-medicare-plus-premier-classic-infirmary-health-advantage-plans-formulary-list-of-covered-drugs
+      - https://www.vivahealth.com/files/general/2026-viva-medicare-extra-value-and-extra-care-plans-formulary-list-of-covered-drugs
+      - https://www.vivahealth.com/Medicare/Member-Resources
+      - https://www.vivahealth.com/medicare/pharmacy
+      - https://www.vivahealth.com/pharmacy/drug-list
+    lobs: [medicare_advantage, commercial_group]
+    states: [AL]
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked - server-rendered with real document links. Both documents are extension-less (/files/general/... with no suffix), so they too depend on content-type sniffing rather than a filename check. Harvested from the live page, not fetched individually.
+
+  - payer_id: independenthealth
+    name: Independent Health
+    aliases: [Independent Health Association, Independent Health Medicare]
+    domains: [independenthealth.com]
+    seeds:
+      - https://fm.formularynavigator.com/FBO/43/2026MedicareStandard.pdf
+      - https://fm.formularynavigator.com/FBO/43/2026DrugFormulary1.pdf
+      - https://www.independenthealth.com/individuals-and-families/medicare/prescription-coverage/formularies-and-pharmacies
+      - https://www.independenthealth.com/individuals-and-families/tools-forms-and-more/drugs-covered
+    lobs: [medicare_advantage, aca_individual, commercial_group]
+    states: [NY]
+    extra_hosts:
+      - fm.formularynavigator.com
+    notes: >-
+      Verified live 2026-09-10: Cleanest of the set. Documents follow a {year}{PlanName}.pdf convention in a single stable FBO bucket (43), so year rollover is a string swap.
+
+  - payer_id: johnshopkins
+    name: Johns Hopkins Health Plans
+    aliases: [Johns Hopkins Advantage MD, Priority Partners, EHP]
+    domains: [hopkinsmedicine.org, johnshopkinshealthcare.org, hopkinsmedicare.com]
+    seeds:
+      - https://www.hopkinsmedicare.com/wp-content/uploads/2026-formulary-ppo_508.pdf
+      - https://www.hopkinsmedicare.com/members/rx-forms-documents/
+      - https://www.hopkinsmedicare.com/pharmacy/
+      - https://www.johnshopkinshealthcare.org/pharmacy
+    lobs: [medicare_advantage, medicaid, commercial_group]
+    states: [MD]
+    extra_hosts:
+      - www.hopkinsmedicare.com
+    notes: >-
+      Verified live 2026-09-14: NOT bot-blocked. The documents are on hopkinsmedicare.com, a different host from the hopkinsmedicine.org seed; the seed's own pharmacy page uses collapsed sections and exposes no PDF hrefs. The PPO formulary was fetched and confirmed (five tiers, current as of 09/01/2026).

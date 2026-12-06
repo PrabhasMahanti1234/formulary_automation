@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+data/
+output/
+.pytest_cache/
+.venv/
+*.egg-info/
+_backup_*.tar.gz
+.env
+.env.*
+config/payer_master_list_raw.txt

@@ -1,0 +1,114 @@
+# Round 4b, 2026-09-14. The "BLOCKED" bucket, re-checked live.
+#
+# A 55-payer report labelled ten payers BLOCKED by Akamai/Cloudflare. Every
+# one of the ten was fetched again here, and **none of them is bot-blocked** --
+# all ten served ordinary content to a plain request. Together with Molina and
+# EmblemHealth in round 4, that is twelve false BLOCKED verdicts, which is a
+# systemic misclassification, not bad luck: see the rule change in
+# outcome.classify (a single refusing response anywhere in a run was being
+# generalised to the whole run).
+#
+# Three of these payers keep their documents on a DIFFERENT HOST from their
+# seed, which is the most likely origin of the false readings -- a crawler
+# that only follows same-host links sees a site it cannot get documents from
+# and a stray refusal, and concludes it was walled.
+
+essence:
+  landing:
+    - https://www.essencehealthcare.com/other-plan-information/
+  docs:
+    - https://shared.portals.lumeris.io/2026/EHI/2026-EHI-Formulary6THMO.pdf
+    - https://shared.portals.lumeris.io/2026/EHI/2026-EHI-Formulary5TPPO.pdf
+  extra_hosts: [shared.portals.lumeris.io]
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked - essencehealthcare.com serves normally. Documents live
+    off-domain on Lumeris's portal host, which is why a same-host crawl found
+    nothing. The two PDFs were harvested from the live page's own HTML, not
+    fetched individually. Avoid /important-plan-documents/ - it is a ZIP-code
+    search interface with no static links.
+
+johnshopkins:
+  landing:
+    - https://www.hopkinsmedicare.com/members/rx-forms-documents/
+  docs:
+    - https://www.hopkinsmedicare.com/wp-content/uploads/2026-formulary-ppo_508.pdf
+  extra_hosts: [www.hopkinsmedicare.com]
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked. The documents are on hopkinsmedicare.com, a different
+    host from the hopkinsmedicine.org seed; the seed's own pharmacy page uses
+    collapsed sections and exposes no PDF hrefs. The PPO formulary was fetched
+    and confirmed (five tiers, current as of 09/01/2026).
+
+martinspoint:
+  landing:
+    - https://martinspoint.org/Generations-Advantage/Current-Members/Member-Resources
+  docs:
+    - https://martinspoint.org/-/media/Files/ga/2026/formularies/prime.ashx
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked. Note the document has an .ashx extension behind a
+    /-/media/ handler, so it is only recognised as a document at all because
+    of the extension-less document patterns added this round - an extension
+    filter would drop it.
+
+selecthealth:
+  landing:
+    - https://selecthealth.org/medicare/pharmacy/resources/pharmacy-benefits
+  docs:
+    - https://selecthealth.org/content/dam/selecthealth/Medicare/PDFs/rxflex-medicare-formulary-small-font-2026-co-nv-ut-essential.pdf
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked. The Medicare path above is the right one - the commercial
+    /pharmacy/resources/pharmacy-coverage page carries only RxCore/RxBasic/
+    RxSelect and no Part D at all. The fetched 2026 Essential formulary names
+    CO, NV and UT in its filename; the configured service area says ID, NV, UT.
+    Worth reconciling against the CMS landscape rather than the filename.
+
+viva:
+  landing:
+    - https://www.vivahealth.com/Medicare/Member-Resources
+  docs:
+    - https://www.vivahealth.com/files/general/2026-viva-medicare-plus-premier-classic-infirmary-health-advantage-plans-formulary-list-of-covered-drugs
+    - https://www.vivahealth.com/files/general/2026-viva-medicare-extra-value-and-extra-care-plans-formulary-list-of-covered-drugs
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked - server-rendered with real document links. Both documents
+    are extension-less (/files/general/... with no suffix), so they too depend
+    on content-type sniffing rather than a filename check. Harvested from the
+    live page, not fetched individually.
+
+networkhealth:
+  landing:
+    - https://networkhealth.com/medicare/pharmacy-information
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked, but there is no public comprehensive drug list to find:
+    networkhealth.com/look-up-medications states the 2026 formulary was
+    updated 08/01/2026 and then gates it behind member sign-in. The links on
+    the pharmacy page are Evidence of Coverage PDFs, not formularies. This is
+    an authentication wall, not a bot wall, and it needs the government path
+    rather than a better seed.
+
+quartz:
+  landing:
+    - https://quartzbenefits.com/pharmacy/
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked. The formulary is behind an interactive year/plan/state/
+    county lookup that generates documents per selection, with no static hrefs
+    in the markup. Needs the browser agent or the government path; no seed
+    will reach it.
+
+medica:
+  verified_on: '2026-09-14'
+  note: >
+    NOT bot-blocked at the site level - medica.com serves fine. The one
+    genuine 403 found anywhere in this audit was a single PDF asset
+    (/-/media/Documents/Medicare/2026/2026-Medicare-Formulary.pdf), and that
+    lone refusal is exactly the kind of incidental response that used to make
+    a whole run report BLOCKED. Its plan-materials page also came back showing
+    2024 content ("Last Updated: October 2023"), so the current 2026 path is
+    still unconfirmed - re-check this payer specifically. Seeds left unchanged
+    rather than replaced with unverified guesses.
